@@ -338,6 +338,7 @@ function cleanRequestBody(b, evidenceFiles = 0) {
   }
   if (ur.level !== 'normal' && !b.needed_date) fail(400, 'คำขอเร่งด่วนต้องระบุวันที่ต้องการใช้งาน');
   if (num(b.man_hours_month) > 0 && !b.staff_ack) fail(400, 'กรุณาติ๊กรับทราบหมายเหตุเรื่องชั่วโมงลดภาระงาน');
+  if (!b.requester_is_head && !normName(b.project_head_name)) fail(400, 'กรุณากรอกชื่อหัวหน้ากลุ่มงาน');
   const gitErr = gitUrlError(String(b.git_url || '').trim());
   if (gitErr) fail(400, gitErr);
   const rows = (arr, keys) => (Array.isArray(arr) ? arr : [])
@@ -350,8 +351,9 @@ function cleanRequestBody(b, evidenceFiles = 0) {
     reason: String(b.reason || '').trim(),
     pages: JSON.stringify(cleanPages(b.pages)),
     git_url: String(b.git_url || '').trim(),
-    project_head_name: normName(b.project_head_name),
-    project_head_position: normName(b.project_head_position),
+    requester_is_head: b.requester_is_head ? 1 : 0,
+    project_head_name: b.requester_is_head ? '' : normName(b.project_head_name),
+    project_head_position: b.requester_is_head ? '' : normName(b.project_head_position),
     strategy_code: String(b.strategy_code || '').trim(),
     strategy_name: String(b.strategy_name || '').trim(),
     strategy_sub: String(b.strategy_sub || '').trim(),

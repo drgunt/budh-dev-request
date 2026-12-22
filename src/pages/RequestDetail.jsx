@@ -2,7 +2,7 @@ import React, { useState } from 'react';
 import { api, thDate, fmtNum } from '../api.js';
 import { useAuth, go } from '../App.jsx';
 import { StatusBadge, UrgencyBadge, Stepper, Loading, ErrorBox, Modal, useAsync, FileUploader, AttachmentThumb } from '../components.jsx';
-import { REQ_TYPES, URGENCY_REASONS, STATUS, SIZES, SCORE_LABELS, COMMITTEE_DECISIONS, PAGE_LEVELS, PDPA_DOCS, orderPages } from '../shared/constants.js';
+import { REQ_TYPES, URGENCY_REASONS, STATUS, SIZES, SCORE_LABELS, COMMITTEE_DECISIONS, PAGE_LEVELS, PDPA_DOCS, BENEFIT_NOTE, orderPages } from '../shared/constants.js';
 import { DecideForm, AssignForm, ChoiceForm, ProgressForm, ChangeDueForm, EvaluateForm, ScoreEditor } from './ActionForms.jsx';
 
 const ACTION_LABELS = {
@@ -150,7 +150,8 @@ export default function RequestDetail({ id }) {
               <Info label="ผู้ขอ">{r.requester_name}</Info>
               <Info label="หน่วยงาน">{r.department_name}</Info>
               <Info label="หัวหน้าหน่วยงาน">{r.head?.name || <span className="muted">ยังไม่กำหนด (ผู้ดูแลระบบรับรองแทน)</span>}</Info>
-              {r.project_head_name && <Info label="หัวหน้าที่รับผิดชอบโครงการ">{r.project_head_name}{r.project_head_position && ` (${r.project_head_position})`}</Info>}
+              {r.requester_is_head === 1 && <Info label="สถานะผู้ขอ">เป็นหัวหน้ากลุ่มงาน</Info>}
+              {r.project_head_name && <Info label="ชื่อหัวหน้ากลุ่มงาน (ผู้ลงนามอนุมัติ)">{r.project_head_name}{r.project_head_position && ` (${r.project_head_position})`}</Info>}
               <Info label="เบอร์ติดต่อผู้ประสานงาน">{r.phone}</Info>
               <Info label="จำนวนผู้ใช้โดยประมาณ">{r.expected_users ? `${fmtNum(r.expected_users)} คน` : null}</Info>
             </div>
@@ -251,6 +252,7 @@ export default function RequestDetail({ id }) {
           )}
           <section className="card">
             <h3>ประโยชน์ที่คาดว่าจะได้รับ</h3>
+            <p className="muted small">{BENEFIT_NOTE}</p>
             <Info label="ลดภาระงาน">{fmtNum(r.man_hours_month, 1)} man-hours / เดือน</Info>
             <Info label="ลดค่า license เดิม">{fmtNum(r.license_cost_year)} บาท / ปี</Info>
             <Info label="ลดค่าซื้อโปรแกรมใหม่">{fmtNum(r.purchase_cost)} บาท</Info>

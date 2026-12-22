@@ -1,7 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { api, today, fmtNum } from '../api.js';
 import { Loading, ErrorBox, Field, useAsync } from '../components.jsx';
-import { REQ_TYPES, URGENCY_REASONS, URGENCY_LEVELS, PDPA_DOCS } from '../shared/constants.js';
+import { REQ_TYPES, URGENCY_REASONS, URGENCY_LEVELS, PDPA_DOCS, BENEFIT_NOTE } from '../shared/constants.js';
 
 const MONTHS = ['มกราคม', 'กุมภาพันธ์', 'มีนาคม', 'เมษายน', 'พฤษภาคม', 'มิถุนายน', 'กรกฎาคม', 'สิงหาคม', 'กันยายน', 'ตุลาคม', 'พฤศจิกายน', 'ธันวาคม'];
 const longDate = (s) => {
@@ -25,7 +25,7 @@ function Sign({ role, name, position }) {
 // พิมพ์คำขอเป็นหนังสือภายใน (บันทึกข้อความ) · ไม่รวมรายละเอียดหน้าจอ UX/UI
 export default function RequestPrint({ id }) {
   const { data: r, loading, error } = useAsync(() => api.get(`/api/requests/${id}`), [id]);
-  const [m, setM] = useState({ no: '', date: today(), to: 'หัวหน้ากลุ่มงานสุขภาพดิจิทัล', requesterPos: '', headName: null, headPos: null, thai: true });
+  const [m, setM] = useState({ no: '', date: today(), to: 'หัวหน้ากลุ่มงานสุขภาพดิจิทัล', requesterPos: null, headName: null, headPos: null, thai: true });
   const set = (k) => (e) => setM({ ...m, [k]: e.target.type === 'checkbox' ? e.target.checked : e.target.value });
 
   useEffect(() => {
@@ -39,7 +39,9 @@ export default function RequestPrint({ id }) {
   if (error) return <div className="page"><ErrorBox error={error} /></div>;
 
   const t = (s) => (m.thai ? toThai(s) : String(s));
-  const requesterIsHead = r.head?.id13 === r.requester_id13 && !r.project_head_name;
+  // คำขอเก่าที่ยังไม่มีช่องติ๊ก ให้ดูจากหัวหน้าหน่วยงานในระบบ
+  const requesterIsHead = r.requester_is_head == null ? r.head?.id13 === r.requester_id13 && !r.project_head_name : !!r.requester_is_head;
+  const requesterPos = m.requesterPos ?? (requesterIsHead ? 'หัวหน้ากลุ่มงาน' : '');
   const headName = m.headName ?? (r.project_head_name || r.head?.name || '');
   const headPos = m.headPos ?? (r.project_head_position || '');
   const filesOf = (kind) => r.attachments.filter((a) => a.kind === kind).map((a) => a.filename);
@@ -47,11 +49,11 @@ export default function RequestPrint({ id }) {
 
   // [หัวข้อ, [[ชื่อรายการ, ค่า]]] · รายการที่ไม่มีข้อมูลจะไม่พิมพ์
   const sections = [
-    ['ผู้ขอและผู้รับผิดชอบโครงการ', [
+    ['ข้อมูลผู้ขอ', [
       ['ผู้ขอ', r.requester_name],
       ['หน่วยงาน', r.department_name],
       ['เบอร์ติดต่อผู้ประสานงาน', r.phone],
-      ['หัวหน้าที่รับผิดชอบโครงการ', headName],
+      ['หัวหน้ากลุ่มงาน', requesterIsHead ? r.requester_name : headName],
     ]],
     ['รายละเอียดคำขอ', [
       ['ประเภทคำขอ', REQ_TYPES[r.req_type]],
@@ -104,9 +106,9 @@ export default function RequestPrint({ id }) {
             <Field label="ที่ (เลขที่หนังสือ)" hint="เว้นว่างได้ ถ้าจะเขียนหรือออกเลขภายหลัง"><input value={m.no} onChange={set('no')} /></Field>
             <Field label="วันที่"><input type="date" value={m.date} onChange={set('date')} /></Field>
             <Field label="เรียน"><input value={m.to} onChange={set('to')} /></Field>
-            <Field label="ตำแหน่งผู้ขอ"><input value={m.requesterPos} onChange={set('requesterPos')} /></Field>
-            {!requesterIsHead && <Field label="หัวหน้าผู้ลงชื่ออนุมัติ"><input value={headName} onChange={set('headName')} /></Field>}
-            {!requesterIsHead && <Field label="ตำแหน่งหัวหน้า"><input value={headPos} onChange={set('headPos')} /></Field>}
+            <Field label="ตำแหน่งผู้ขอ"><input value={requesterPos} onChange={set('requesterPos')} /></Field>
+            {!requesterIsHead && <Field label="หัวหน้ากลุ่มงานผู้ลงนามอนุมัติ"><input value={headName} onChange={set('headName')} /></Field>}
+            {!requesterIsHead && <Field label="ตำแหน่งของหัวหน้ากลุ่มงาน"><input value={headPos} onChange={set('headPos')} /></Field>}
           </div>
           <label className="check"><input type="checkbox" checked={m.thai} onChange={set('thai')} /> ใช้เลขไทย</label>
         </section>
@@ -130,18 +132,19 @@ export default function RequestPrint({ id }) {
           <section key={title} className="memo-sec">
             <h2>{t(`${i + 1}. ${title}`)}</h2>
             {rows.map(([label, v]) => <p key={label}><b>{label}:</b> <span className="pre">{t(v)}</span></p>)}
+            {title === 'ประโยชน์ที่คาดว่าจะได้รับ' && <p>{BENEFIT_NOTE}</p>}
           </section>
         ))}
         <div className="memo-end">
           <p className="memo-para">จึงเรียนมาเพื่อโปรดพิจารณา</p>
-          {!requesterIsHead && <Sign role="ผู้ขอ" name={r.requester_name} position={m.requesterPos} />}
+          {!requesterIsHead && <Sign role="ผู้ขอ" name={r.requester_name} position={requesterPos} />}
         </div>
         <div className="memo-approve">
-          <b>ความเห็นของหัวหน้า</b>
+          <b>ความเห็นของหัวหน้ากลุ่มงาน</b>
           <div className="memo-checks"><span>☐ อนุมัติ</span><span>☐ ไม่อนุมัติ เนื่องจาก<span className="memo-dots wide" /></span></div>
           {requesterIsHead
-            ? <Sign role="หัวหน้า / ผู้ขอ" name={r.requester_name} position={m.requesterPos} />
-            : <Sign role="หัวหน้าผู้อนุมัติ" name={headName} position={headPos} />}
+            ? <Sign role="หัวหน้ากลุ่มงาน / ผู้ขอ" name={r.requester_name} position={requesterPos} />
+            : <Sign role="หัวหน้ากลุ่มงาน" name={headName} position={headPos} />}
         </div>
       </article>
     </div>

@@ -142,6 +142,7 @@ for (const [col, type] of [
   ['committee_score', 'TEXT'], ['committee_score_total', 'REAL'], ['scored_by', 'TEXT'], ['scored_at', 'TEXT'],
   ['data_desc', 'TEXT'], ['strategy_code', 'TEXT'], ['strategy_name', 'TEXT'], ['strategy_sub', 'TEXT'],
   ['strategy_goal', 'TEXT'], ['pages', "TEXT DEFAULT '[]'"], ['git_url', 'TEXT'], ['project_head_name', 'TEXT'], ['project_head_position', 'TEXT'],
+  ['requester_is_head', 'INTEGER'], // ผู้ขอระบุเอง ใช้กับหนังสือภายในเท่านั้น ไม่มีผลต่อสิทธิ์รับรองในระบบ
 ]) {
   if (!reqCols.includes(col)) db.exec(`ALTER TABLE requests ADD COLUMN ${col} ${type}`);
 }

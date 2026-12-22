@@ -2,21 +2,23 @@ import React, { useEffect, useState } from 'react';
 import { api, MAX_SEND_MB } from '../api.js';
 import { useAuth, go } from '../App.jsx';
 import { Field, ErrorBox, Loading, UrgencyBadge, FileUploader } from '../components.jsx';
-import { REQ_TYPES, URGENCY_REASONS, STAFF_NOTE, PDPA_DOCS, gitUrlError } from '../shared/constants.js';
+import { REQ_TYPES, URGENCY_REASONS, STAFF_NOTE, BENEFIT_NOTE, PDPA_DOCS, gitUrlError } from '../shared/constants.js';
 import PagesEditor, { newPage } from './PagesEditor.jsx';
 
 const EMPTY = {
   title: '', req_type: '', description: '', reason: '', expected_users: '',
   strategy_code: '', strategy_name: '', strategy_sub: '', strategy_goal: '',
   urgency_reason: '', urgency_evidence: '', needed_date: '', patient_safety: false,
-  has_patient_data: false, git_url: '', project_head_name: '', project_head_position: '',
+  has_patient_data: false, git_url: '', requester_is_head: false, project_head_name: '', project_head_position: '',
   man_hours_month: '', staff_ack: false, license_cost_year: '', purchase_cost: '', cost_note: '',
   phone: '',
 };
 
 export default function RequestForm({ id }) {
   const { user } = useAuth();
-  const [f, setF] = useState({ ...EMPTY, phone: user.phone || '' });
+  // เป็นหัวหน้าตามที่ตั้งค่าในระบบ (มีผลต่อขั้นตอนรับรอง) ใช้เป็นค่าเริ่มต้นของช่องติ๊กด้วย
+  const isHead = !!user.head_of?.some((d) => d.id === user.department_id);
+  const [f, setF] = useState({ ...EMPTY, phone: user.phone || '', requester_is_head: isHead });
   const [pages, setPages] = useState(() => [newPage()]);
   const [existing, setExisting] = useState([]);
   const [pending, setPending] = useState([]); // ไฟล์ใหม่ทุกชนิด {kind, name, data, ...}
@@ -31,6 +33,7 @@ export default function RequestForm({ id }) {
       if (!r.actions.includes('edit')) { setError('คำขอนี้ไม่อยู่ในสถานะที่แก้ไขได้'); setLoading(false); return; }
       const pick = Object.fromEntries(Object.keys(EMPTY).map((k) => [k, r[k] ?? EMPTY[k]]));
       pick.patient_safety = !!r.patient_safety; pick.has_patient_data = !!r.has_patient_data; pick.staff_ack = !!r.staff_ack;
+      pick.requester_is_head = r.requester_is_head == null ? isHead && !r.project_head_name : !!r.requester_is_head;
       ['expected_users', 'man_hours_month', 'license_cost_year', 'purchase_cost'].forEach((k) => { pick[k] = r[k] ? String(r[k]) : ''; });
       setF(pick);
       // คำขอเก่าที่ยังไม่แยกหน้า: ย้ายรายละเอียดและไฟล์เดิมมาไว้ในหน้าแรก
@@ -74,8 +77,10 @@ export default function RequestForm({ id }) {
 
   async function submit(e) {
     e.preventDefault();
+    const next = e.nativeEvent.submitter?.value === 'print' ? '/print' : ''; // ปุ่มพิมพ์: บันทึกแล้วไปหน้าพิมพ์
     setError(''); setBusy(true);
     try {
+      if (!f.requester_is_head && !f.project_head_name.trim()) throw new Error('หัวข้อ 1: กรุณากรอกชื่อหัวหน้ากลุ่มงาน');
       const has = (kind, key) => [...pending, ...existing].some((x) => x.kind === kind && (!key || x.page_key === key));
       // หน้าที่เพิ่มไว้แต่ไม่ได้กรอกอะไรเลย ไม่ต้องส่ง
       const used = pages.filter((p) => p.name.trim() || p.desc.trim() || p.data.trim() || has('image', p.key) || has('html', p.key) || pages.some((s) => s.parent === p.key));
@@ -87,14 +92,13 @@ export default function RequestForm({ id }) {
       if (gitErr) throw new Error(`หัวข้อ 7: ${gitErr}`);
       if (pending.reduce((n, p) => n + p.size, 0) > MAX_SEND_MB * 1024 * 1024) throw new Error(`ไฟล์ใหม่รวมกันใหญ่เกิน ${MAX_SEND_MB} MB กรุณาบันทึกคำขอก่อน แล้วแนบไฟล์ที่เหลือเพิ่มภายหลัง`);
       const body = { ...f, pages: used, attachments: pending.map(({ kind, name, data, page_key }) => ({ kind, name, data, page_key })) };
-      if (id) { await api.put(`/api/requests/${id}`, body); go(`/requests/${id}`); }
-      else { const r = await api.post('/api/requests', body); go(`/requests/${r.id}`); }
+      if (id) { await api.put(`/api/requests/${id}`, body); go(`/requests/${id}${next}`); }
+      else { const r = await api.post('/api/requests', body); go(`/requests/${r.id}${next}`); }
     } catch (err) { setError(err.message); window.scrollTo({ top: document.body.scrollHeight, behavior: 'smooth' }); }
     finally { setBusy(false); }
   }
 
   if (loading) return <Loading />;
-  const isHead = user.head_of?.some((d) => d.id === user.department_id);
 
   return (
     <form className="page form-page" onSubmit={submit}>
@@ -115,15 +119,24 @@ export default function RequestForm({ id }) {
               <input value={f.phone} onChange={set('phone')} inputMode="tel" />
             </Field>
           </div>
-          {!isHead && (
-            <div className="grid-2">
-              <Field label="ชื่อหัวหน้าที่รับผิดชอบโครงการนี้" hint="กรณีผู้ขอไม่ใช่หัวหน้ากลุ่มงาน · ใช้เป็นชื่อผู้ลงนามอนุมัติในหนังสือภายใน">
-                <input value={f.project_head_name} onChange={set('project_head_name')} />
-              </Field>
-              <Field label="ตำแหน่งของหัวหน้า (ถ้ามี)">
-                <input value={f.project_head_position} onChange={set('project_head_position')} />
-              </Field>
-            </div>
+          <label className="check">
+            <input type="checkbox" checked={f.requester_is_head} onChange={set('requester_is_head')} />
+            ผู้ขอเป็นหัวหน้ากลุ่มงาน
+          </label>
+          {!f.requester_is_head && (
+            <>
+              <div className="alert alert-warn small">
+                ผู้ขอไม่ใช่หัวหน้ากลุ่มงาน ต้องทำเป็นหนังสือภายใน และให้หัวหน้ากลุ่มงานลงนามอนุมัติในหนังสือนั้น · กด "ส่งคำขอและพิมพ์หนังสือภายใน" ท้ายแบบฟอร์มได้เลย
+              </div>
+              <div className="grid-2">
+                <Field label="ชื่อหัวหน้ากลุ่มงาน" required>
+                  <input value={f.project_head_name} onChange={set('project_head_name')} />
+                </Field>
+                <Field label="ตำแหน่งของหัวหน้ากลุ่มงาน (ถ้ามี)">
+                  <input value={f.project_head_position} onChange={set('project_head_position')} />
+                </Field>
+              </div>
+            </>
           )}
         </section>
 
@@ -245,6 +258,7 @@ export default function RequestForm({ id }) {
 
         <section className="card">
           <h2><span className="sec-no">8</span>ประโยชน์ที่คาดว่าจะได้รับ</h2>
+          <p className="muted small">{BENEFIT_NOTE}</p>
           <div className="grid-3">
             <Field label="ลดภาระงานได้ (man-hours / เดือน)" hint="รวมทุกคนที่เกี่ยวข้อง เช่น 3 คน × 20 ชม. = 60">
               <input type="number" min="0" step="0.5" value={f.man_hours_month} onChange={set('man_hours_month')} />
@@ -273,7 +287,9 @@ export default function RequestForm({ id }) {
         <ErrorBox error={error} />
         <div className="form-actions">
           <button type="button" className="btn btn-ghost" onClick={() => history.back()}>ยกเลิก</button>
-          <button className="btn btn-primary" disabled={busy}>{busy ? 'กำลังบันทึก…' : id ? 'บันทึกการแก้ไข' : 'ส่งคำขอ'}</button>
+          {/* ปุ่มหลักต้องมาก่อนใน DOM เพื่อให้กด Enter แล้วเป็นการส่งคำขอปกติ */}
+          <button className="btn btn-primary" style={{ order: 1 }} disabled={busy}>{busy ? 'กำลังบันทึก…' : id ? 'บันทึกการแก้ไข' : 'ส่งคำขอ'}</button>
+          <button className="btn btn-ghost" value="print" disabled={busy}>🖨 {id ? 'บันทึกและพิมพ์หนังสือภายใน' : 'ส่งคำขอและพิมพ์หนังสือภายใน'}</button>
         </div>
       </div>
     </form>
