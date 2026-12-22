@@ -1,0 +1,5 @@
+node_modules/
+data/
+_to_delete/
+*.log
+.env
